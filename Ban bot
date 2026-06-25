@@ -1,0 +1,48 @@
+const{makeWASocket,useMultiFileAuthState,DisconnectReason}=require("@whiskeysockets/baileys");
+const readline=require("readline");
+const Anthropic=require("@anthropic-ai/sdk");
+const anthropic=new Anthropic({apiKey:process.env.ANTHROPIC_KEY});
+
+async function askAI(q){
+const msg=await anthropic.messages.create({
+model:"claude-sonnet-4-6",
+max_tokens:500,
+messages:[{role:"user",content:"Tu es DS RA7MAN PRIME cree par RA7MAN. Reponds en francais. "+q}]
+});
+return msg.content[0].text;
+}
+
+async function startBot(){
+const{state,saveCreds}=await useMultiFileAuthState("session");
+const sock=makeWASocket({auth:state});
+sock.ev.on("creds.update",saveCreds);
+if(!state.creds.registered){
+const rl=readline.createInterface({input:process.stdin,output:process.stdout});
+rl.question("Numero: ",async(num)=>{
+const code=await sock.requestPairingCode(num.trim());
+console.log("Code: "+code);
+rl.close();
+});
+}
+sock.ev.on("connection.update",({connection})=>{
+if(connection==="open")console.log("DS RA7MAN PRIME connecte!");
+if(connection==="close")startBot();
+});
+sock.ev.on("messages.upsert",async({messages})=>{
+const msg=messages[0];
+if(!msg.message)return;
+const text=msg.message.conversation||msg.message.extendedTextMessage?.text||"";
+const from=msg.key.remoteJid;
+if(text==="!menu"){await sock.sendMessage(from,{text:"*DS RA7MAN PRIME*\n\n!ping\n!info\n!owner\n!ia [question]\n!blague\n!cite\n!pileouface\n!heure\n!calc [calcul]"});}
+if(text==="!ping"){await sock.sendMessage(from,{text:"*DS RA7MAN PRIME*\n\nPONG - Bot actif"});}
+if(text==="!info"){await sock.sendMessage(from,{text:"*DS RA7MAN PRIME*\n\nVersion: 2.0\nCreateur: RA7MAN\nIA: Integree"});}
+if(text==="!owner"){await sock.sendMessage(from,{text:"*DS RA7MAN PRIME*\n\nCreateur: RA7MAN"});}
+if(text==="!pileouface"){await sock.sendMessage(from,{text:"*DS RA7MAN PRIME*\n\n"+(Math.random()<0.5?"PILE":"FACE")});}
+if(text==="!heure"){await sock.sendMessage(from,{text:"*DS RA7MAN PRIME*\n\n"+new Date().toLocaleTimeString("fr-FR")});}
+if(text.startsWith("!calc ")){try{await sock.sendMessage(from,{text:"*DS RA7MAN PRIME*\n\n"+eval(text.slice(6))});}catch{await sock.sendMessage(from,{text:"Erreur calcul"});}}
+if(text==="!blague"){await sock.sendMessage(from,{text:"*DS RA7MAN PRIME*\n\nPourquoi les plongeurs plongent en arriere? Sinon ils tomberaient dans le bateau!"});}
+if(text==="!cite"){await sock.sendMessage(from,{text:"*DS RA7MAN PRIME*\n\nLe succes c est tomber 7 fois et se relever 8."});}
+if(text.startsWith("!ia ")){try{const r=await askAI(text.slice(4));await sock.sendMessage(from,{text:"*DS RA7MAN PRIME*\n\n"+r});}catch(e){await sock.sendMessage(from,{text:"Erreur IA"});}}
+});
+}
+startBot();
